@@ -208,13 +208,11 @@
     });
   }
 
-  /* Horizon labels follow the scope's frequency (quarterly for Australia and
-     New Zealand), so this segment is rebuilt on every scope switch. */
+  /* Horizon: YoY (12-month, or 4-quarter for Australia and New Zealand) or
+     SAAR (the period rate, annualised). Rebuilt on every scope switch. */
   function buildViewSeg() {
-    const q = (scope().ppy || 12) === 4;
     seg("t-view", ["yoy", "rate"], D.view,
-        v => v === "yoy" ? (q ? "4-quarter" : "12-month")
-                         : (q ? "1-quarter annualised" : "1-month annualised"),
+        v => v === "yoy" ? "YoY" : "SAAR",
         v => { D.view = v; render(); });
   }
 

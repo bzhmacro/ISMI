@@ -87,11 +87,6 @@
             <small>Food / energy / goods / services are the HICP special aggregates — the only split a preliminary (flash) print comes with.</small>
           </div>
           <div class="control">
-            <label>Horizon</label>
-            <div class="seg" id="b-horizon"></div>
-            <small>12-month contributions sum the last twelve monthly contributions — the standard linear approximation to a compounding y/y rate.</small>
-          </div>
-          <div class="control">
             <label>Benchmark</label>
             <div class="seg" id="b-ar"></div>
             <div class="subctl">
@@ -107,7 +102,14 @@
 
     <div class="view-body">
       <div class="view-main">
-        <div class="statrow readout-compact" id="b-readout"></div>
+        <!-- Readout + the horizon toggle on one row: the toggle is used all the
+             time, so it lives here rather than in Settings. -->
+        <div class="readout-row">
+          <div class="statrow readout-compact" id="b-readout"></div>
+          <div class="horizon-box" title="YoY: 12-month contributions, the sum of the last twelve monthly contributions (the standard linear approximation to a compounding y/y rate). MoM: the latest month's contribution, not annualised; the source data are not seasonally adjusted.">
+            <div class="seg" id="b-horizon" role="group" aria-label="Horizon"></div>
+          </div>
+        </div>
         <section>
           <h2 class="chart-title">What the headline is made of <span class="muted">· click a bar to inspect it below</span><span id="b-status" class="status"></span></h2>
           <div id="b-chart" class="chart"></div>
@@ -403,11 +405,6 @@
             <small><span id="t-keep-label">84% of the basket kept</span>. Fractions of <em>weight</em>, not of categories; the categories straddling each cut enter partially.</small>
           </div>
           <div class="control">
-            <label>Horizon</label>
-            <div class="seg" id="t-view"></div>
-            <small>The 12-month rate is the 12-month change of the chained index, not a trim of the cross-section of 12-month changes.</small>
-          </div>
-          <div class="control">
             <label>Weight vintage</label>
             <div class="seg" id="t-weights"></div>
             <small>Versioned = the relative importances that actually applied that month. Freeze them and you are using today's shelter weight in 1998.</small>
@@ -436,7 +433,12 @@
 
     <div class="view-body">
       <div class="view-main">
-        <div class="statrow readout-compact" id="t-readout"></div>
+        <div class="readout-row">
+          <div class="statrow readout-compact" id="t-readout"></div>
+          <div class="horizon-box" title="YoY: the 12-month change of the chained trimmed index (not a trim of the cross-section of 12-month changes). SAAR: the 1-month rate, seasonally adjusted, annualised.">
+            <div class="seg" id="t-view" role="group" aria-label="Horizon"></div>
+          </div>
+        </div>
         <section>
           <h2 class="chart-title">Trimmed mean &amp; median<span id="t-status" class="status"></span></h2>
           <div id="t-chart" class="chart"></div>

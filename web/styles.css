@@ -159,6 +159,18 @@
   .statrow.readout-compact{flex-wrap:wrap;}
   .statrow.readout-compact .stat{flex:1 1 40%;max-width:none;}
 }
+/* The readout row: the stat strip plus the horizon toggle (YoY / SAAR),
+   which sits in the strip's spare width rather than in Settings. */
+.readout-row{display:flex;align-items:stretch;gap:8px;margin:0 0 8px;}
+.view-main .readout-row > .statrow.readout-compact{flex:1 1 auto;min-width:0;margin:0;}
+.horizon-box{
+  flex:0 0 auto;display:flex;align-items:center;padding:0 8px;
+  background:var(--panel);border:var(--bw) solid var(--line);border-radius:var(--radius);
+}
+.horizon-box .seg{flex-wrap:nowrap;gap:4px;}
+.horizon-box .seg button{padding:5px 12px;font-size:.78rem;font-weight:600;}
+@media(max-width:700px){.readout-row{flex-wrap:wrap;}}
+
 /* Headline stat, emphasised by the trim / bridge views. Was 2rem, which
    towered over the chart it was describing. */
 .statrow.readout-compact .stat.big{border-color:var(--pos);}

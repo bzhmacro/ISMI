@@ -77,7 +77,7 @@
      this page is expressed in periods, so it scales with this. */
   const ppy = () => (B && B.ppy) || 12;
   const unit = () => (ppy() === 4 ? "quarter" : "month");
-  const horizonLabel = () => (D.annual ? (ppy() === 4 ? "4q" : "12m") : (ppy() === 4 ? "1q" : "1m"));
+  const horizonLabel = () => (D.annual ? "YoY" : (ppy() === 4 ? "QoQ" : "MoM"));
 
   /* Grouping control: only offered where every category carries `agg`. */
   function syncGrouping() {
@@ -167,7 +167,7 @@
     // and the reader zooms out from there.
     D.nTail = (B && B.dates ? B.dates.length : 30 * P);
     seg("b-horizon",
-      [[true, P === 4 ? "4-quarter" : "12-month"], [false, P === 4 ? "1-quarter" : "1-month"]],
+      [[true, "YoY"], [false, P === 4 ? "QoQ" : "MoM"]],
       () => D.annual, (v) => { D.annual = v; D.horizon = v ? ppy() : 1; D.sel = null; compute(); });
     const w = $("b-W");
     if (w) {
@@ -438,8 +438,9 @@
 
     const rows = [
       [pct(sum), `Σ contributions (${label})`],
-      [published == null ? "—" : pct(published), "Published headline"],
-      [published == null || sum == null ? "—" : pp(sum - published), "Gap vs published"],
+      [published == null ? "—" : pct(published), D.annual ? "Published headline" : "Published headline (YoY)"],
+      // The published headline is a YoY rate: a gap is only meaningful on YoY.
+      [!D.annual || published == null || sum == null ? "—" : pp(sum - published), "Gap vs published"],
       [pp(sup), "Of which surprise"],
       [DATES[t] || "—", ppy() === 4 ? "Quarter (start month)" : "Month"],
     ];
