@@ -5,27 +5,23 @@
  * via workflow_dispatch. The Action rebuilds web/data/*.json, commits, and
  * Vercel redeploys — so the page updates a few minutes later on its own.
  *
- * GET  /api/refresh  -> status: what is due, whether a run is in flight, cooldown
- * POST /api/refresh  -> dispatch, if and only if the gate below allows it
+ * GET  /api/refresh  -> status: what is due, whether a run is in flight, admin
+ * POST /api/refresh  -> dispatch (admins only, see below)
  *
- * THE GATE (why there is no password)
- * -----------------------------------
- * This endpoint is public, so it has to be safe to press by anyone who finds
- * it. Two conditions, both evaluated server-side — the client is never trusted:
+ * WHO CAN PRESS IT
+ * ----------------
+ * The whole site sits behind the members-only sign-in (middleware.js), and
+ * dispatching is for ADMINS only: POST asks the account hub
+ * (account.bzhmacro.com/api/gate?level=admin) with the caller's own sign-in
+ * cookie, and anything but a 200 is a refusal -- including the hub being
+ * unreachable, so it fails closed. GET reports `admin` so the page shows the
+ * buttons only to them; the server check is what actually enforces it.
  *
- *   1. CALENDAR. A refresh is allowed only when a gauge is genuinely behind its
- *      published release date, computed from data/release_calendar.json (which
- *      carries precomputed UTC availability instants). When nothing has
- *      published since the last build, the button does nothing at all — so
- *      spamming it cannot burn Action minutes or provider API quota.
- *   2. COOLDOWN. Refuse while a run is queued or in progress, and for
- *      COOLDOWN_MINUTES after the last one finished. Derived from the GitHub
- *      runs API rather than a KV store, so there is no state to keep and the
- *      answer is correct even across cold starts and multiple regions.
- *
- * The worst a determined stranger can do is cause one rebuild per release per
- * cooldown window — which is exactly what the scheduled job would have done
- * anyway, only sooner.
+ * An admin is trusted, so there is no shared token, no cooldown and no
+ * release-calendar condition on a forced run. One check stays: no dispatch
+ * while a run is queued or in progress. Two runs would race to commit the
+ * same 27 MB of JSON and one would lose -- that is about correctness, not
+ * abuse.
  *
  * ENVIRONMENT (set these in Vercel → Project → Settings → Environment Variables)
  *   GITHUB_TOKEN   required. Fine-grained PAT scoped to THIS repo only, with
@@ -34,26 +30,17 @@
  *                  with NEXT_PUBLIC_ or VITE_.
  *   GITHUB_REPO    optional, default "bzhmacro/ISMI"
  *   GITHUB_REF     optional, default "main"
- *   COOLDOWN_MIN   optional, default 20
- *   REFRESH_TOKEN  optional. Enables FORCE (below). Leave unset to disable it.
+ *   ACCOUNT_HUB    optional, default "https://account.bzhmacro.com"
  *
- * FORCE
- * -----
- * The calendar gate is what makes an unauthenticated endpoint safe, so force
- * cannot be unauthenticated too. POST { force:true, token, gauges? } with a
- * token matching REFRESH_TOKEN skips the "is anything due" test and the
- * cooldown — for an off-calendar revision, an annual update, or simply knowing
- * the print is out before the calendar says so.
- *
- * It does NOT skip the in-flight check: two concurrent runs would race to
- * commit the same 27 MB of JSON, and one would lose. That check is about
- * correctness, not abuse, so force has no business overriding it.
+ * POST {}                      -> refresh the gauges the calendar says are behind
+ * POST { force:true }          -> rebuild every CI gauge now
+ * POST { force:true, gauges }  -> rebuild just those ("ca uk")
  */
 
 const WORKFLOW = "refresh-data.yml";
 const DEFAULT_REPO = "bzhmacro/ISMI";
 const DEFAULT_REF = "main";
-const DEFAULT_COOLDOWN_MIN = 20;
+const DEFAULT_HUB = "https://account.bzhmacro.com";
 
 const gh = (token) => ({
   Accept: "application/vnd.github+json",
@@ -101,8 +88,29 @@ async function readCalendar(req) {
   catch { throw new Error("release_calendar.json came back as a page, not JSON (sign-in gate?)"); }
 }
 
-/* Cooldown state straight from the GitHub runs API — no KV, no cron drift. */
-async function runState(repo, token, cooldownMin) {
+/* Is the caller an admin? Asked of the account hub with the caller's own
+   cookie -- the same call middleware.js makes, at level=admin. page=0, so it
+   is not recorded as a page view, and an admin-level refusal is not recorded
+   as an access request. Anything but a 200 (refusal, timeout, hub down) is
+   "no". */
+async function isAdmin(req) {
+  const hub = process.env.ACCOUNT_HUB || DEFAULT_HUB;
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0];
+  const q = new URLSearchParams({ site: host, path: "/api/refresh", page: "0", level: "admin" });
+  try {
+    const res = await fetch(`${hub}/api/gate?${q}`, {
+      headers: { cookie: req.headers.cookie || "" },
+      signal: AbortSignal.timeout(4000),
+      cache: "no-store",
+    });
+    return res.status === 200;
+  } catch {
+    return false;
+  }
+}
+
+/* Run state straight from the GitHub runs API: is one queued or running? */
+async function runState(repo, token) {
   const url = `https://api.github.com/repos/${repo}/actions/workflows/${WORKFLOW}/runs?per_page=5`;
   const res = await fetch(url, { headers: gh(token) });
   if (!res.ok) {
@@ -115,19 +123,9 @@ async function runState(repo, token, cooldownMin) {
              status: active.status, startedAt: active.run_started_at } };
   }
   const last = runs[0];
-  if (last) {
-    const finished = new Date(last.updated_at);
-    const waitMs = cooldownMin * 60000 - (Date.now() - finished.getTime());
-    if (waitMs > 0) {
-      return { known: true, active: false, cooldownMsRemaining: waitMs,
-               run: { id: last.id, url: last.html_url, status: last.conclusion,
-                      finishedAt: last.updated_at } };
-    }
-    return { known: true, active: false, cooldownMsRemaining: 0,
-             run: { id: last.id, url: last.html_url, status: last.conclusion,
-                    finishedAt: last.updated_at } };
-  }
-  return { known: true, active: false, cooldownMsRemaining: 0, run: null };
+  return { known: true, active: false,
+           run: last ? { id: last.id, url: last.html_url, status: last.conclusion,
+                         finishedAt: last.updated_at } : null };
 }
 
 /* CommonJS on purpose. Vercel's zero-config Node runtime treats api/*.js as
@@ -146,7 +144,6 @@ module.exports = async function handler(req, res) {
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPO || DEFAULT_REPO;
   const ref = process.env.GITHUB_REF || DEFAULT_REF;
-  const cooldownMin = Number(process.env.COOLDOWN_MIN || DEFAULT_COOLDOWN_MIN);
 
   let calendar;
   try {
@@ -166,9 +163,10 @@ module.exports = async function handler(req, res) {
   // cannot dispatch. That is the right degraded mode for a fork or a preview
   // deployment, and it keeps the panel useful before the PAT is configured.
   const configured = Boolean(token);
-  const state = configured
-    ? await runState(repo, token, cooldownMin)
-    : { known: false, reason: "GITHUB_TOKEN not set" };
+  const [state, admin] = await Promise.all([
+    configured ? runState(repo, token) : { known: false, reason: "GITHUB_TOKEN not set" },
+    isAdmin(req),
+  ]);
 
   const status = {
     generatedUtc: calendar.generated_utc,
@@ -179,16 +177,18 @@ module.exports = async function handler(req, res) {
     localBehind,          // e.g. Canada: behind, but refreshed by hand
     notes: calendar.notes || [],
     configured,
-    forceAvailable: true,
-    forceNeedsToken: Boolean(process.env.REFRESH_TOKEN),
+    admin,                // the page shows the refresh controls only if true
     run: state.run || null,
     active: Boolean(state.active),
-    cooldownMsRemaining: state.cooldownMsRemaining || 0,
   };
 
   if (req.method === "GET") return res.status(200).json(status);
 
   /* ---------------------------- POST: dispatch --------------------------- */
+  if (!admin) {
+    return res.status(403).json({ ...status, error: "admins only",
+      detail: "Refreshing the data is for admin accounts." });
+  }
   if (!configured) {
     return res.status(501).json({ ...status, error: "refresh not configured",
       detail: "Set GITHUB_TOKEN in the Vercel project environment." });
@@ -197,21 +197,7 @@ module.exports = async function handler(req, res) {
   // Vercel parses JSON bodies, but be tolerant of a raw string body.
   let body = req.body || {};
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }
-  const wantForce = Boolean(body.force);
-  const secret = process.env.REFRESH_TOKEN;
-  const supplied = body.token || req.headers["x-refresh-token"] || "";
-
-  // The whole site, this endpoint included, sits behind the members-only gate
-  // (middleware.js), so force needs no extra secret. If REFRESH_TOKEN is set
-  // it is still checked, so a token can be re-imposed without code changes.
-  let forced = false;
-  if (wantForce) {
-    if (secret && !timingSafeEqual(String(supplied), secret)) {
-      return res.status(403).json({ ...status, error: "bad token",
-        detail: "Force requires the shared token." });
-    }
-    forced = true;
-  }
+  const forced = Boolean(body.force);
 
   // A forced run may name its own gauges; otherwise force everything the
   // calendar knows about that CI can fetch, since "force" usually means the
@@ -237,17 +223,11 @@ module.exports = async function handler(req, res) {
     return res.status(409).json({ ...status, error: "already running",
       detail: "A refresh is in progress." });
   }
-  if (!forced && state.cooldownMsRemaining > 0) {
-    return res.status(429).json({ ...status, error: "cooling down",
-      detail: `Try again in ${Math.ceil(state.cooldownMsRemaining / 60000)} min.` });
-  }
-  // Fail CLOSED. If the runs API did not answer we cannot tell whether a
-  // refresh is already in flight or how recently one finished, so the cooldown
-  // is unenforceable — and an endpoint that dispatches freely whenever GitHub
-  // is having a bad minute is exactly the hole the gate exists to close.
+  // If the runs API did not answer we cannot tell whether a refresh is
+  // already in flight, and two runs would race on the same commit.
   if (!state.known) {
     return res.status(503).json({ ...status, error: "cannot verify run state",
-      detail: `Refusing to dispatch without cooldown state (${state.reason}).` });
+      detail: `Could not check for a run in progress (${state.reason}). Try again shortly.` });
   }
 
   const dispatch = await fetch(
@@ -274,13 +254,3 @@ module.exports = async function handler(req, res) {
     detail: `${forced ? "Forcing" : "Refreshing"} ${target.join(", ")}. ` +
             `The site updates automatically when the run finishes.` });
 };
-
-/* Constant-time-ish compare so a wrong token cannot be recovered by timing the
-   response. Node's crypto.timingSafeEqual needs equal lengths, hence the
-   length check first and the fixed-length loop after. */
-function timingSafeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}

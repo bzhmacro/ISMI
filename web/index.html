@@ -593,11 +593,12 @@
     <h2>Sources</h2>
     <div class="src" id="foot-source">
       <div><span class="tag">SRC</span> <b>Momentum</b> — BEA Underlying Detail + FRED (corr ~0.99 vs authors); BLS CPI item strata; ONS, Eurostat, e-Stat and Statistics Canada for the country ports.</div>
+      <div class="muted" id="ism-backbone-note"></div>
       <div><span class="tag">SRC</span> <b>Supply vs demand</b> — Shapiro (2022-18), validated against the FRBSF published series; quarterly national-accounts ports for CA/UK/FR/DE/JP.</div>
       <div><span class="tag">SRC</span> <b>Trimmed mean &amp; median</b> — BLS CPI and BEA PCE, validated against the <a href="https://www.clevelandfed.org/indicators-and-data/median-cpi">Cleveland Fed</a> (corr 0.997) and the <a href="https://www.dallasfed.org/research/pce">Dallas Fed</a>.</div>
       <div><span class="tag">SRC</span> <b>CPI&nbsp;→&nbsp;PCE</b> — exact gap identity plus a rolling group-level bridge.</div>
       <div><span class="tag">SRC</span> <b>Release calendar</b> — agency calendars transcribed in <code>config/release_calendar.yaml</code>.</div>
-      <div><span class="tag">SRC</span> <b>Data refresh</b> — rebuilt automatically after each release. <a href="#" id="force-update">Force update</a> to re-fetch every source now (takes a few minutes; the page offers a reload when it lands).<span id="force-update-msg" class="muted"></span></div>
+      <div><span class="tag">SRC</span> <b>Data refresh</b> — rebuilt automatically after each release.<span data-admin-only hidden> <a href="#" id="force-update">Force update</a> to re-fetch every source now (takes a few minutes; the page offers a reload when it lands).<span id="force-update-msg" class="muted"></span></span></div>
     </div>
   </section>
 

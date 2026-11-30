@@ -239,6 +239,14 @@ nowhere to put it: JSON has no comments, and Vercel validates each header entry
 with `additionalProperties: false`, so the `"//"` key idiom fails the build with
 ``headers[1] should NOT have additional property `//` ``.
 
+**Who sees the buttons.** Everyone signed in sees the freshness panel. The
+refresh button, the per-gauge ↻ and the Sources "Force update" link appear for
+**admin accounts only**: `/api/refresh` asks the account hub
+(`account.bzhmacro.com/api/gate?level=admin`) with the visitor's own sign-in
+cookie, reports `admin` on GET, and refuses every POST that is not from an
+admin (the hub being unreachable counts as "not admin"). Admins get no token
+prompt and no cooldown; the one check left is that no run is already in flight.
+
 **One-time setup for the button** (optional — without it the panel still shows
 freshness accurately, just with no button):
 
@@ -247,8 +255,9 @@ freshness accurately, just with no button):
 2. In Vercel → Project → Settings → Environment Variables add `GITHUB_TOKEN`.
    Do **not** prefix it with `NEXT_PUBLIC_` or any other client-exposed prefix —
    it is read server-side only. Optionally set `GITHUB_REPO` (default
-   `bzhmacro/ISMI`), `GITHUB_REF` (default `main`) and `COOLDOWN_MIN`
-   (default 20).
+   `bzhmacro/ISMI`), `GITHUB_REF` (default `main`) and `ACCOUNT_HUB`
+   (default `https://account.bzhmacro.com`). `REFRESH_TOKEN` and
+   `COOLDOWN_MIN` are no longer read and can be deleted.
 3. Confirm the Vercel project's **Root Directory** is `web`, so `web/api/` is
    deployed as a serverless function at `/api/refresh`.
 
@@ -262,25 +271,10 @@ been public for three hours). Scheduled polls at **13:15 and 14:15 UTC** cover
 within ~45 minutes either side of the DST switch.
 
 For anything the calendar does not know about — an off-schedule revision, the
-BEA annual update, a print you have in hand before the gate opens — set
-`REFRESH_TOKEN` in the Vercel environment. A **Force** button then appears next
-to Refresh, but only on an *activated device*, so ordinary visitors never see a
-control they cannot use.
-
-**Activating a device** is a one-time visit to
-
-```
-https://<your-site>/?key=YOUR_REFRESH_TOKEN
-```
-
-The page stores the token and strips `?key=` from the address immediately, so it
-does not linger in history, in a screenshot, or in the next request's `Referer`.
-From then on Force is an ordinary button on that device — no prompt. Bookmark
-the plain URL, not the `?key=` one. Repeat once per device.
-
-Force skips the "is anything due" test and the cooldown, but not the in-flight
-check: two concurrent runs would race to commit the same 27 MB of JSON. A token
-the server rejects is cleared automatically.
+BEA annual update, a print you have in hand before the gate opens — an admin
+presses **Force refresh all**, or the ↻ on one gauge's row. Force skips the
+"is anything due" test, but not the in-flight check: two concurrent runs would
+race to commit the same 27 MB of JSON.
 
 Without the browser, the same thing from the CLI or the Actions tab:
 
@@ -297,13 +291,11 @@ revalidates the names, so a typo fails loudly rather than fetching nothing.
 > precomputed UTC instants from `web/data/release_calendar.json`; a delay change
 > in the YAML has no effect on the page until that file is regenerated.
 
-**Why the endpoint is safe to leave public.** It takes no input from the client
-and enforces two conditions server-side: a refresh is allowed only when a gauge
-is genuinely behind its published release date, and only when no run is in
-flight and none finished within the cooldown. If the GitHub runs API cannot be
-reached it refuses rather than dispatching, so the cooldown is never
-unenforceable. The worst outcome is one rebuild per release per cooldown
-window — which the scheduled job would have done anyway, only later.
+**Why this is safe.** The whole site, `/api/refresh` included, sits behind the
+members-only sign-in (`middleware.js`), and dispatching additionally needs an
+admin account, checked server-side on every request. If the GitHub runs API
+cannot be reached the endpoint refuses rather than dispatching, since it could
+not tell whether a run is already in flight.
 
 The gauge list sent to the workflow is the calendar's own due-set, and
 `ism.release_calendar due --only` revalidates it against the calendar before
