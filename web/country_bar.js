@@ -10,7 +10,9 @@
    apps' own selection logic runs unchanged. A MutationObserver re-syncs the bar
    whenever the app rebuilds its segment or moves the pressed state.
 
-   Each hidden button must carry `data-key` (the data key it selects). */
+   Each hidden button must carry `data-key` (the data key it selects), and may
+   carry `data-variant` to name itself among its country's variants on that
+   page (Trimmed mean: Canada "Bank's 55 components" / "119 classes"). */
 "use strict";
 
 const CountryBar = (() => {
@@ -31,7 +33,7 @@ const CountryBar = (() => {
     headline: ["us", "Headline"], core: ["us", "Core"],
     goods: ["us", "Goods"], services: ["us", "Services"],
     ca_goods: ["ca", "Goods"], ca_services: ["ca", "Services"],
-    au_m: ["au", "Monthly"], uk: ["gb", null],
+    au_m: ["au", "Monthly"], uk: ["gb", null], ca55: ["ca", null],
   };
   // Variant label for a key that is its country's base series, used only when
   // the country has several variants on that page.
@@ -102,7 +104,7 @@ const CountryBar = (() => {
       btns.forEach(b => {
         const [c, v] = resolve(b.dataset.key);
         if (!byCountry.has(c)) byCountry.set(c, []);
-        byCountry.get(c).push({ btn: b, key: b.dataset.key, variant: v });
+        byCountry.get(c).push({ btn: b, key: b.dataset.key, variant: b.dataset.variant || v });
       });
       const pressed = btns.find(b => b.getAttribute("aria-pressed") === "true");
       let cur = pressed ? resolve(pressed.dataset.key)[0] : null;

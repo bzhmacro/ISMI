@@ -65,6 +65,8 @@ OFFICIAL = {
     ("pce", "trim_pce"): ("dallas", "trim_pce"),
     ("ca", "median"): ("statcan", "median"),
     ("ca", "trim20"): ("statcan", "trim"),
+    ("ca55", "median"): ("statcan", "median"),
+    ("ca55", "trim20"): ("statcan", "trim"),
     ("jp", "median"): ("boj", "median"),
     ("jp", "trim10"): ("boj", "trim10"),
     ("au", "median"): ("abs", "median"),

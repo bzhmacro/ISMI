@@ -465,6 +465,14 @@ WEB_SCOPE_NOTES = {
            "in indirect taxes and seasonally adjusted with StatCan's own "
            "per-series specifications, while ours are the published NSA index "
            "with this engine's seasonal estimate"],
+    "ca55": ["the Bank of Canada's own cross-section: our 119 StatCan classes "
+             "grouped into the Bank's 55 components (config/"
+             "ca_boc55_components.csv), so the trim cuts the same distribution "
+             "the Bank's does; the 119-class version is one click away",
+             "purchase and leasing of passenger vehicles stay one component "
+             "(the Bank splits them) and recreational cannabis, added to the "
+             "CPI in 2018, is its own; the Bank's indirect-tax adjustment and "
+             "per-series seasonal adjustment are not reproduced"],
 }
 
 
@@ -502,6 +510,52 @@ def panel_from_web_data(payload: dict, backbone: str, sa: str = "rolling",
         source_note=block.get("source_note", ""),
         weight_note=block.get("weight_note", ""),
         notes=notes,
+    )
+
+
+BOC55_CSV = REPO_ROOT / "config" / "ca_boc55_components.csv"
+
+
+def boc55_panel(base: TrimPanel, mapping: Optional[pd.DataFrame] = None) -> TrimPanel:
+    """Canada on the Bank of Canada's 55-component cross-section.
+
+    CPI-trim and CPI-median trim the distribution of 55 components (StatCan,
+    *The Bank of Canada's Preferred Measures of Core Inflation -- Methodology*,
+    Table A1), not of the ~119 finest classes.  Each component's monthly change
+    is the weight-weighted mean of its classes' changes that month (classes
+    with no print drop out and the rest are renormalised), and its weight is
+    the sum of theirs.  Grouping is what the Bank does; it cuts our bias
+    against CPI-trim from +0.31 to +0.21pp (docs/DECISIONS.md).
+    """
+    m = mapping if mapping is not None else pd.read_csv(BOC55_CSV, dtype=str)
+    grp = dict(zip(m["key"], m["boc_id"].astype(int)))
+    names = dict(zip(m["boc_id"].astype(int), m["boc_component"]))
+    missing = [k for k in base.inflation.columns if k not in grp]
+    if missing:
+        raise ValueError(f"classes with no Bank of Canada component: {missing}")
+    infl, wts = {}, {}
+    for cid in sorted(set(grp[k] for k in base.inflation.columns)):
+        cols = [k for k in base.inflation.columns if grp[k] == cid]
+        x = base.inflation[cols]
+        w = base.weights[cols].where(x.notna())
+        ws = w.sum(axis=1, min_count=1)
+        key = f"B{cid}"
+        infl[key] = (x * w).sum(axis=1, min_count=1) / ws
+        wts[key] = ws
+    inflation, weights = pd.DataFrame(infl), pd.DataFrame(wts)
+    return TrimPanel(
+        key="ca55",
+        label=base.label,
+        inflation=inflation,
+        weights=weights,
+        labels={f"B{c}": names[c] for c in names},
+        sa=base.sa,
+        periods_per_year=base.periods_per_year,
+        source_note=base.source_note + "; grouped into the Bank of Canada's "
+                    "55 core-inflation components",
+        weight_note=base.weight_note + "; a component's weight is the sum of "
+                    "its classes'",
+        notes=list(WEB_SCOPE_NOTES["ca55"]),
     )
 
 

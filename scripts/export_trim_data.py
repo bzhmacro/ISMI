@@ -60,7 +60,8 @@ from ism.ppi import (fetch_ppi_levels, group_regressors,  # noqa: E402
 from ism.trim_engine import (MEDIAN_CPI, TRIM10_JP, TRIM15_AU,  # noqa: E402
                              TRIM16_CPI, TRIM20_CA, TRIM_PCE, TrimConfig,
                              compute_trim)
-from ism.trim_pipeline import (build_cleveland_panel,  # noqa: E402
+from ism.trim_pipeline import (boc55_panel,  # noqa: E402
+                               build_cleveland_panel,
                                build_cpi70_panel, build_pce_panel,
                                cross_section_conditioning, panel_from_web_data)
 from ism.trim_validate import compare_to_official, official_series  # noqa: E402
@@ -71,15 +72,21 @@ ISM_JSON = ROOT / "web" / "data" / "ism.json"
 PANEL_DP = 6          # decimals kept for the shipped panels
 SERIES_DP = 4
 
-ALL_SCOPES = ("cpi45", "cpi70", "pce", "uk", "ca", "de", "fr", "it", "es", "jp",
+#: ca55 before ca: the first scope of a country is the one its flag opens on.
+ALL_SCOPES = ("cpi45", "cpi70", "pce", "uk", "ca55", "ca", "de", "fr", "it", "es", "jp",
               "au", "nz", "no", "se")
 DEFAULT_SCOPES = ALL_SCOPES
 
 TABS = {"cpi45": "US CPI (Cleveland cut)", "cpi70": "US CPI (70 strata)",
-        "pce": "US PCE", "uk": "UK CPI", "ca": "Canada CPI", "de": "Germany HICP",
+        "pce": "US PCE", "uk": "UK CPI", "ca55": "Canada CPI (Bank's 55 components)",
+        "ca": "Canada CPI (119 classes)", "de": "Germany HICP",
         "fr": "France HICP", "it": "Italy HICP", "es": "Spain HICP",
         "jp": "Japan CPI", "au": "Australia CPI",
         "nz": "New Zealand CPI", "no": "Norway HICP", "se": "Sweden HICP"}
+
+#: Label of a scope among its country's variants on the flag bar, where it
+#: differs from the generic one (country_bar.js reads ``variant``).
+VARIANTS = {"ca55": "Bank's 55 components", "ca": "119 classes"}
 
 MEASURES = {"median": MEDIAN_CPI, "trim16": TRIM16_CPI, "trim_pce": TRIM_PCE,
             "trim20": TRIM20_CA, "trim10": TRIM10_JP, "trim15": TRIM15_AU}
@@ -88,7 +95,7 @@ MEASURES = {"median": MEDIAN_CPI, "trim16": TRIM16_CPI, "trim_pce": TRIM_PCE,
 #: one its own central bank publishes, so the "Published" read-out has
 #: something in it.  Falls back to the first preset with an overlay.
 DEFAULT_PRESET = {"cpi45": "trim16", "cpi70": "trim16", "pce": "trim_pce",
-                  "ca": "trim20", "jp": "trim10", "au": "trim15",
+                  "ca55": "trim20", "ca": "trim20", "jp": "trim10", "au": "trim15",
                   #: no published counterpart, so there is nothing to match --
                   #: land on the most widely used cut rather than inheriting
                   #: whichever one the previous scope happened to be showing.
@@ -191,12 +198,14 @@ def build_panel(scope: str, ism_payload: dict, force: bool = False):
             print("[export_trim] pce: falling back to the panel in "
                   "web/data/ism.json")
             return _from_web()
+    if scope == "ca55":
+        return boc55_panel(panel_from_web_data(ism_payload, "ca"))
     return panel_from_web_data(ism_payload, scope)
 
 
 def headline_for(scope: str, ism_payload: dict, index: pd.Index):
     """The published 12-month rate to draw behind the trimmed mean."""
-    backbone = {"cpi45": "cpi", "cpi70": "cpi"}.get(scope, scope)
+    backbone = {"cpi45": "cpi", "cpi70": "cpi", "ca55": "ca"}.get(scope, scope)
     block = (ism_payload.get("backbones") or {}).get(backbone)
     if not block:
         return None
@@ -233,7 +242,7 @@ def official_for(scope: str, official: dict, index: pd.Index):
                 "rate": _series(dal["m1"], index),
                 "yoy": _series(dal["m12"], index),
             }
-    if scope == "ca":
+    if scope in ("ca", "ca55"):
         sc = official.get("statcan")
         if sc is not None:
             out["median"] = {
@@ -288,6 +297,7 @@ def export_scope(scope: str, panel, official: dict, ism_payload: dict) -> dict:
     block = {
         "label": panel.label,
         "tab": TABS.get(scope, scope),
+        **({"variant": VARIANTS[scope]} if scope in VARIANTS else {}),
         "source_note": panel.source_note,
         "weight_note": panel.weight_note,
         "notes": list(panel.notes),

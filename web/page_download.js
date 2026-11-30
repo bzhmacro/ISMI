@@ -58,7 +58,7 @@
     goods: "United States", services: "United States",
     uk: "United Kingdom", ea: "Euro area", fr: "France", de: "Germany",
     it: "Italy", es: "Spain", no: "Norway", se: "Sweden", jp: "Japan",
-    ca: "Canada", ca_goods: "Canada", ca_services: "Canada",
+    ca: "Canada", ca55: "Canada", ca_goods: "Canada", ca_services: "Canada",
     au: "Australia", au_m: "Australia", nz: "New Zealand",
   };
   const country = (k) => COUNTRY[k] || k;

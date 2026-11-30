@@ -224,6 +224,11 @@
           adoptPreset();          // a CPI preset means nothing on the PCE scope
           applyScope(); syncSA(); syncPreset(); buildViewSeg(); requestCompute(0); render();
         });
+    // A scope's name among its country's variants on the flag bar (Canada).
+    [...($("t-scope") || { children: [] }).children].forEach(b => {
+      const v = (DATA.scopes[b.dataset.key] || {}).variant;
+      if (v) b.dataset.variant = v;
+    });
 
     const presets = ui().presets;
     seg("t-preset", Object.keys(presets).concat(["custom"]), D.preset,

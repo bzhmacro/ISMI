@@ -430,9 +430,14 @@ Decisions taken when adding the third model. Full write-up:
      StatCan; ours use this engine's rolling month effects. This is what keeps
      the 1-month correlation at about 0.75, and likely most of the +0.15pp
      left after (1) and (2), concentrated in 2015-2020.
-  Not changed on the site yet: switching the scope to the 55-component
-  grouping is the cheap improvement; the tax adjustment needs component-level
-  tax-adjusted indexes StatCan does not publish.
+  **Done (2026-11-30): Canada now opens on the 55-component scope `ca55`**
+  (`ism.trim_pipeline.boc55_panel`, mapping in
+  `config/ca_boc55_components.csv`); the 119-class scope `ca` stays as the
+  second variant on the flag bar. Against CPI-trim, 12-month, over the
+  validation window: bias +0.18 -> +0.09pp, RMSE 0.31 -> 0.27, correlation
+  unchanged at 0.96; against CPI-median, correlation 0.93 -> 0.94 and RMSE
+  0.37 -> 0.29. The tax adjustment is still not reproduced: it needs
+  component-level tax-adjusted indexes StatCan does not publish.
 
 ## US — the PCE panel behind the trimmed mean and the CPI-to-PCE bridge
 

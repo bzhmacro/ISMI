@@ -173,6 +173,9 @@ TRIM_FLOORS = {
     #: per-series specifications.  Observed 0.929.
     ("ca", "median"): 0.88,
     ("ca", "trim20"): 0.93,
+    #: Same, on the Bank's own 55-component cross-section. Observed 0.940 / 0.961.
+    ("ca55", "median"): 0.90,
+    ("ca55", "trim20"): 0.93,
     #: Bank of Japan: trims the cross-section of TWELVE-MONTH changes, not the
     #: monthly one, and strips institutional factors.  Not a replication test.
     #: Observed 0.942 / 0.754 -- the median is the weakest because a 47-group
