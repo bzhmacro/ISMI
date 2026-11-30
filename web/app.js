@@ -474,7 +474,9 @@ function applyBackbone() {
     STATE.backbone === "cpi" ? "~70 BLS CPI item strata"
       : STATE.backbone === "pce" ? "~130 disaggregated PCE categories"
       : `${b.n_categories} ${b.label} categories${ppy() === 4 ? " (quarterly)" : ""}`;
-  const foot = $("foot-source");
+  // Its own line in the Sources box: writing to #foot-source replaced the
+  // whole box (every source line, and the refresh link) with this one note.
+  const foot = $("ism-backbone-note");
   if (foot) foot.textContent = backboneFooter(b);
   const wnote = $("weight-note");
   if (wnote) wnote.textContent = b.weight_note || "";

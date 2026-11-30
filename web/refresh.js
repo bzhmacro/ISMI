@@ -7,13 +7,16 @@
  * greys out.
  *
  * Pressing it POSTs to /api/refresh, which dispatches the GitHub Action (see
- * api/refresh.js for the gate). The rebuild takes a few minutes and ends with a
+ * api/refresh.js). The buttons are for ADMIN accounts only: everyone signed in
+ * sees the freshness panel, and only a status that says `admin: true` adds the
+ * refresh button, the per-gauge ↻ and the Sources "Force update" link. The
+ * server checks again on every POST; hiding them here is presentation. The rebuild takes a few minutes and ends with a
  * commit, which triggers a Vercel redeploy — so the panel polls, and when the
  * deployed data file finally carries a newer build than the one this tab
  * loaded, it offers a reload.
  *
  * Degrades cleanly: with no /api/refresh (plain static hosting, file://, a fork
- * without the token) the panel still renders freshness from
+ * without the GitHub token) the panel still renders freshness from
  * data/release_calendar.json and simply shows no button. The calendar is the
  * only hard dependency, and if that is missing the panel hides itself entirely
  * rather than showing a broken control. */
@@ -27,6 +30,7 @@
 
   let CAL = null;       // release_calendar.json
   let STATUS = null;    // last /api/refresh payload (null if no backend)
+  const isAdmin = () => Boolean(STATUS && STATUS.admin);
   let POLL = null;
   let LOADED_BUILD = null;   // meta.generated_utc of the ism.json this tab has
 
@@ -140,6 +144,7 @@
   /* -------------------------------- render ------------------------------- */
 
   function render() {
+    syncAdminOnly();
     if (!CAL) return;
     const host = document.getElementById("freshbar");
     if (!host) return;
@@ -173,33 +178,33 @@
     const built = (CAL.generated_utc || "").slice(0, 10);
     if (built) sum.appendChild(el("span", "muted", `· generated ${built}`));
 
-    /* ---- the button: always shown, always usable unless a run is live ----
-       Nothing due → it forces a full rebuild. Something due and no cooldown →
-       an ordinary calendar-gated refresh of just those gauges. If the server
-       is not configured, pressing it reports why instead of hiding. */
-    const btn = el("button", "refresh");
-    btn.type = "button";
-    const cooling = STATUS && STATUS.cooldownMsRemaining > 0;
-    if (active) {
-      btn.textContent = "Refreshing…";
-      btn.disabled = true;
-    } else if (due.length && !cooling) {
-      btn.textContent = `Refresh ${due.map((g) => g.name).join(", ")}`;
-      btn.addEventListener("click", (e) => { e.preventDefault(); dispatch(btn); });
-    } else {
-      btn.textContent = "Force refresh all";
-      btn.title = "Rebuild every gauge now, regardless of the release calendar. " +
-                  "To refresh one country, use the ↻ on its row.";
-      btn.addEventListener("click", (e) => { e.preventDefault(); forceRefresh(btn); });
+    /* ---- the button: admins only ----
+       Nothing due → it forces a full rebuild. Something due → a refresh of
+       just those gauges. Disabled only while a run is live. */
+    if (isAdmin()) {
+      const btn = el("button", "refresh");
+      btn.type = "button";
+      if (active) {
+        btn.textContent = "Refreshing…";
+        btn.disabled = true;
+      } else if (due.length) {
+        btn.textContent = `Refresh ${due.map((g) => g.name).join(", ")}`;
+        btn.addEventListener("click", (e) => { e.preventDefault(); dispatch(btn); });
+      } else {
+        btn.textContent = "Force refresh all";
+        btn.title = "Rebuild every gauge now, regardless of the release calendar. " +
+                    "To refresh one country, use the ↻ on its row.";
+        btn.addEventListener("click", (e) => { e.preventDefault(); forceRefresh(btn); });
+      }
+      sum.appendChild(btn);
     }
-    sum.appendChild(btn);
     host.appendChild(sum);
 
     /* ---- the table ---- */
     const table = el("table");
     const thead = el("thead");
     const hr = el("tr");
-    ["gauge", "loaded", "available", "next release", ""].forEach((h) =>
+    ["gauge", "loaded", "available", "next release", ...(isAdmin() ? [""] : [])].forEach((h) =>
       hr.appendChild(el("th", null, h)));
     thead.appendChild(hr);
     table.appendChild(thead);
@@ -224,12 +229,14 @@
       tr.appendChild(next);
 
       const how = el("td", "muted");
-      if (!g.ci) {
+      if (!isAdmin()) {
+        // no refresh column for members
+      } else if (!g.ci) {
         how.textContent = g.behind ? "local — run by hand" : "local";
         if (g.manualCommand) how.title = g.manualCommand;
       } else {
         // Refresh just this gauge now (forced, so it works before the
-        // calendar says the print is out). Same token as Force refresh all.
+        // calendar says the print is out).
         const one = el("button", "row-refresh", "↻");
         one.type = "button";
         one.title = `Refresh ${g.label.split(" (")[0]} only, now`;
@@ -237,13 +244,13 @@
         one.addEventListener("click", (e) => { e.preventDefault(); forceRefresh(one, [g.name]); });
         how.appendChild(one);
       }
-      tr.appendChild(how);
+      if (isAdmin()) tr.appendChild(how);
       tb.appendChild(tr);
     }
     table.appendChild(tb);
     host.appendChild(table);
 
-    if (localBehind.length) {
+    if (isAdmin() && localBehind.length) {
       const n = el("div", "msg muted",
         `${localBehind.map((g) => g.label.split(" (")[0]).join(", ")} cannot be ` +
         `refreshed from the browser — it has no automatic (CI) refresh path, so it ` +
@@ -312,64 +319,28 @@
     render();
   }
 
-  const TOKEN_KEY = "bzh.refreshToken";
-
-  /* The token is a convenience credential for one operator, not an identity —
-     it only permits "rebuild the public data now", which the schedule would do
-     anyway. Kept in localStorage so it is not retyped on every print; wrapped
-     because storage throws in some privacy modes. */
-  const readToken = () => {
-    try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
-  };
-  const saveToken = (t) => {
-    try { localStorage.setItem(TOKEN_KEY, t); } catch { /* non-persistent */ }
-  };
-
-  /* One-time device activation: open the site once as
-       https://…/?key=YOUR_REFRESH_TOKEN
-     and the token is stored and stripped from the URL. From then on Force is
-     an ordinary button on that device — no prompt, ever. Bookmark the plain
-     URL, not the ?key= one.
-
-     The key is removed from the address bar immediately so it does not linger
-     in history, in a screenshot, or in the Referer header of the next request. */
-  function captureKeyFromUrl() {
-    const m = /[?&]key=([^&]*)/.exec(location.search);
-    if (!m) return;
-    const token = decodeURIComponent(m[1] || "").trim();
-    if (token) saveToken(token);
-    const url = new URL(location.href);
-    url.searchParams.delete("key");
-    history.replaceState(null, "", url.pathname + url.search + url.hash);
-  }
+  /* The shared refresh token is gone (admins are recognised from their
+     sign-in). Drop any copy an earlier version stored on this device. */
+  try { localStorage.removeItem("bzh.refreshToken"); } catch { /* storage off */ }
 
   /* `gauges`: optional list of gauge names (a row's ↻ button). Without it the
      server forces every CI gauge. */
   async function forceRefresh(btn, gauges) {
-    let token = readToken();
-    if (!token && STATUS && STATUS.forceNeedsToken) {
-      token = (window.prompt("Refresh token (asked once on this device):") || "").trim();
-      if (!token) { say("Force cancelled — no token entered.", "err"); return; }
-    }
     btn.disabled = true;
     say(gauges ? `Refreshing ${gauges.join(", ")}…` : "Forcing a rebuild of every gauge…");
     try {
       const res = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(gauges ? { force: true, token, gauges: gauges.join(" ") }
-                                    : { force: true, token }),
+        body: JSON.stringify(gauges ? { force: true, gauges: gauges.join(" ") }
+                                    : { force: true }),
       });
       const body = await res.json().catch(() => ({}));
       if (body && body.gauges) STATUS = body;
       if (res.ok || res.status === 202) {
-        saveToken(token);
         say(body.detail || "Forced refresh started.", "ok");
         startPolling();
       } else {
-        // A rejected token must not stay cached, or every later attempt fails
-        // silently with no way to correct it from the UI.
-        if (res.status === 403) { saveToken(""); }
         if (res.status === 409 && body.error === "already running") startPolling();
         say(body.detail || body.error || `Force failed (${res.status}).`, "err");
       }
@@ -383,6 +354,12 @@
   /* "Force update" link in the Sources box (index.html). Works from any view;
      progress shows in the freshness panel under "Data through", which is
      opened so the link's effect is visible. */
+  /* Anything marked data-admin-only in the page (the Sources "Force update"
+     line) starts hidden and is shown once the server says this is an admin. */
+  function syncAdminOnly() {
+    document.querySelectorAll("[data-admin-only]").forEach((n) => { n.hidden = !isAdmin(); });
+  }
+
   function wireSourcesLink() {
     const link = document.getElementById("force-update");
     if (!link) return;
@@ -466,7 +443,6 @@
   /* --------------------------------- boot -------------------------------- */
 
   async function boot() {
-    captureKeyFromUrl();          // before anything renders
     wireSourcesLink();
     const anchor = document.getElementById("asof");
     if (!anchor) return;
