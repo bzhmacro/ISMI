@@ -5,7 +5,7 @@
      <- { type:"ready", scopes: [...] }
      -> { type:"compute", id, scope, params: { lower, upper, sa, saWindow,
                                                ppy, weightVintage, excluded } }
-     <- { type:"result", id, scope, rate, index, yoy, horizons, n, latest, ms }
+     <- { type:"result", id, scope, rate, index, yoy, headline, horizons, n, latest, ms }
      <- { type:"error", id, message }
 
    The seasonally adjusted panel is the only expensive object and it depends
@@ -44,7 +44,7 @@ onmessage = e => {
                                      cacheView);
       postMessage({
         type: "result", id: msg.id, scope: msg.scope,
-        rate: res.rate, index: res.index, yoy: res.yoy,
+        rate: res.rate, index: res.index, yoy: res.yoy, headline: res.headline,
         horizons: res.horizons, n: res.n, latest: res.latest,
         ms: Date.now() - t0,
       });

@@ -320,9 +320,29 @@ const TrimEngine = (() => {
       }
     }
 
+    // Headline at an annual rate, on the same seasonally adjusted panel: the
+    // weighted mean of ALL categories (the category picker does not apply).
+    // Each category is de-annualised first and the mean annualised once --
+    // averaging annualised rates would blow up on volatile items (energy can
+    // move 10% in a month), the convexity a trimmed mean happens to avoid.
+    const headline = new Float64Array(n).fill(NaN);
+    for (let i = 0; i < n; i++) {
+      let sw = 0, sv = 0, m = 0;
+      for (let j = 0; j < k; j++) {
+        const v = values[j][i], wv = weights[j][i];
+        if (!Number.isFinite(v) || !Number.isFinite(wv) || wv <= 0) continue;
+        sv += wv * deannualise(v, o.annualize, o.ppy); sw += wv; m++;
+      }
+      if (m >= o.minCategories && sw > 0) {
+        const per = sv / sw;
+        headline[i] = o.annualize === "log" ? per * o.ppy
+                                            : 100 * (Math.pow(1 + per / 100, o.ppy) - 1);
+      }
+    }
+
     const index = chainIndex(rate, o.annualize, o.ppy, 100);
     const out = {
-      rate: toNullable(rate), index: toNullable(index),
+      rate: toNullable(rate), index: toNullable(index), headline: toNullable(headline),
       n: Array.from(counts), horizons: {},
       latest: lastRow < 0 ? null : {
         row: lastRow,

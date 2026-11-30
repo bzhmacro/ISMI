@@ -403,6 +403,15 @@
                       opacity: key === D.preset ? 1 : 0.45 });
       }
     }
+    /* SAAR view: no agency publishes a seasonally adjusted headline for every
+       gauge, so the line is rebuilt from the same adjusted panel the trim
+       uses -- the untrimmed weighted mean of all categories. Its YoY tracks the
+       published headline (corr 0.96-0.999 across the gauges). */
+    if (D.headline && D.view === "rate" && res.headline) {
+      traces.push({ x, y: sliceFrom(res.headline), name: "Headline SAAR (all categories)",
+                    type: "scatter", mode: "lines",
+                    line: { color: HEAD, width: 1, dash: "dot" } });
+    }
     if (D.headline && s.headline && D.view === "yoy") {
       traces.push({ x, y: sliceFrom(s.headline.series), name: s.headline.label,
                     type: "scatter", mode: "lines",
@@ -452,12 +461,13 @@
     const pub = matched && (D.view === "yoy" ? matched.yoy : matched.rate);
     const off = pub ? lastOf(pub) : null;
     const corr = pub ? pearson(sliceFrom(ours), sliceFrom(pub)) : NaN;
-    const headline = s.headline ? lastOf(s.headline.series) : null;
+    const headline = D.view === "rate" ? lastOf(res.headline)
+                   : (s.headline ? lastOf(s.headline.series) : null);
 
     const stats = [
       ["Latest", latest == null ? "—" : latest.toFixed(2) + "%"],
       ["Published", off == null ? "—" : off.toFixed(2) + "%"],
-      ["Headline", headline == null ? "—" : headline.toFixed(2) + "%"],
+      [D.view === "rate" ? "Headline SAAR" : "Headline", headline == null ? "—" : headline.toFixed(2) + "%"],
       ["Corr w/ published", isNaN(corr) ? "—" : corr.toFixed(3)],
       ["Categories", String(s.categories.length - exSet().size)],
     ];

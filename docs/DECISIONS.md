@@ -409,6 +409,31 @@ Decisions taken when adding the third model. Full write-up:
   those scopes — it is not a merge. The refresh workflow must call it with no
   scope arguments.
 
+- **Why our Canada trim-20 differs from the Bank of Canada's CPI-trim
+  (checked 2026-11-30).** On the published payload our trim-20 YoY runs
+  +0.31pp above CPI-trim on average (RMSE 0.61, 442 months from 1990); since
+  2020 the gap is +0.04pp and the correlation 0.986. Three causes, in order:
+  1. *Indirect taxes.* The Bank's 55 inputs are adjusted for changes in
+     indirect taxes; ours are not. Our gap tracks the headline tax effect
+     (StatCan 18-10-0256: all-items YoY minus all-items excluding the effect
+     of indirect taxes) with correlation 0.78 and a slope of 0.84, and taking
+     it out halves the RMSE (0.61 -> 0.33). It is the whole of 1991 (GST:
+     our 1-month SAAR 31.7% against the Bank's 5.7% in January, YoY gap up to
+     3pp), the 2006-08 GST cuts (gap negative) and the 2010 HST (+0.6pp).
+     Taxes on a single component (tobacco, 1994) barely show: they get trimmed.
+  2. *Component set.* We trim 119 leaf classes; the Bank trims 55 aggregates.
+     Grouping our leaves into the Bank's 55 (StatCan methodology Table A1;
+     only "purchase and leasing of passenger vehicles" stays merged, and
+     recreational cannabis, which postdates the list, stays separate) lowers
+     the bias from +0.31 to +0.21pp (1995-2005: +0.27 -> +0.11).
+  3. *Seasonal adjustment.* The Bank's inputs are adjusted series by series by
+     StatCan; ours use this engine's rolling month effects. This is what keeps
+     the 1-month correlation at about 0.75, and likely most of the +0.15pp
+     left after (1) and (2), concentrated in 2015-2020.
+  Not changed on the site yet: switching the scope to the 55-component
+  grouping is the cheap improvement; the tax adjustment needs component-level
+  tax-adjusted indexes StatCan does not publish.
+
 ## US — the PCE panel behind the trimmed mean and the CPI-to-PCE bridge
 
 - **BEA's two underlying-detail tables do not share SeriesCodes, and the join
