@@ -191,8 +191,19 @@ def parse_destatis_flash(page: str) -> Optional[dict]:
 def fetch_de() -> Optional[dict]:
     node = _request("GET", DESTATIS_CPI_PAGE, provider="Destatis", headers=UA,
                     timeout=60).text
-    links = sorted(set(re.findall(r'href="(EN/Press/\d{4}/\d{2}/PE\d{2}_\d+_611\.html)', node)),
-                   key=lambda u: int(re.search(r"PE\d{2}_(\d+)_", u).group(1)), reverse=True)
+    # Destatis has linked press releases both relatively ("EN/Press/...") and
+    # absolutely ("https://www.destatis.de/EN/Press/..."); late 2026 it moved
+    # to the absolute form and a relative-only pattern matched nothing, so the
+    # November flash was silently skipped. Accept either.
+    links = sorted(set(re.findall(
+        r'href="(?:https?://www\.destatis\.de)?/?(EN/Press/\d{4}/\d{2}/PE\d{2}_\d+_611\.html)', node)),
+                   key=lambda u: (u.split("/")[2], int(re.search(r"PE\d{2}_(\d+)_", u).group(1))),
+                   reverse=True)
+    if not links:
+        # Say so: a layout change must not look like "no flash pending".
+        print("  [de] flash: no CPI press-release links found on the Destatis "
+              "page -- has its layout changed?")
+        return None
     for href in links[:3]:
         url = "https://www.destatis.de/" + href
         page = _request("GET", url, provider="Destatis", headers=UA, timeout=60).text
