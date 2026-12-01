@@ -133,7 +133,8 @@
       .freshbar td.muted, .freshbar .muted { color:#8b98a5; }
       .freshbar .est { color:#6b7784; font-style:italic; }
       .freshbar .msg { margin-top:8px; }
-      .freshbar summary .msg { margin-top:0; }
+      .freshbar summary .msg { margin:0 0 0 auto; text-align:right; }
+      .freshbar summary .msg:empty { display:none; }
       .freshbar .msg.err { color:#f0958a; }
       .freshbar .msg.ok  { color:#6ee7a8; }
       .freshbar .note { margin-top:8px; color:#c8b384; max-width:760px;

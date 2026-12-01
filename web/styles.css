@@ -301,7 +301,7 @@ header.page-head.slim{
    date. #asof is kept but hidden — chart exports read "Data through" from it,
    and refresh.js anchors its panel next to it. */
 header.page-head.slim .asof{display:none;}
-header.page-head.slim > .freshbar{margin:0;}
+header.page-head.slim > .freshbar{margin:0;flex:1 1 auto;min-width:0;}
 header.page-head.slim > .freshbar[open]{flex-basis:100%;}
 
 .viewbar{
