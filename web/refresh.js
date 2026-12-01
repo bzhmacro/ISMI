@@ -133,6 +133,7 @@
       .freshbar td.muted, .freshbar .muted { color:#8b98a5; }
       .freshbar .est { color:#6b7784; font-style:italic; }
       .freshbar .msg { margin-top:8px; }
+      .freshbar summary .msg { margin-top:0; }
       .freshbar .msg.err { color:#f0958a; }
       .freshbar .msg.ok  { color:#6ee7a8; }
       .freshbar .note { margin-top:8px; color:#c8b384; max-width:760px;
@@ -153,7 +154,6 @@
     const due = gauges.filter((g) => g.due);
     const localBehind = gauges.filter((g) => g.behind && !g.ci);
     const active = STATUS && STATUS.active;
-    const wasOpen = host.hasAttribute("open");
 
     host.innerHTML = "";
 
@@ -269,12 +269,17 @@
       host.appendChild(el("div", "note", `⚠ ${n.note.replace(/\s+/g, " ").trim()}`));
     }
 
-    const msg = el("div", "msg" + (LAST_MSG.kind ? " " + LAST_MSG.kind : ""), LAST_MSG.text);
+    // In the summary line, so progress and the "Reload" offer stay visible
+    // with the table closed.
+    const msg = el("span", "msg" + (LAST_MSG.kind ? " " + LAST_MSG.kind : ""), LAST_MSG.text);
     msg.id = "refresh-msg";
     if (LAST_MSG.reload) addReload(msg);
-    host.appendChild(msg);
+    sum.appendChild(msg);
 
-    if (wasOpen || due.length || active) host.setAttribute("open", "");
+    // Open or closed is the reader's choice, and it survives re-renders (the
+    // <details> element is reused). It is never forced open: a run re-renders
+    // every poll, and forcing it reopened the table each time it was closed.
+    // The summary line already carries the status and the button.
   }
 
   function addReload(m) {
