@@ -79,9 +79,13 @@ BOJ_FIRST_ROW = 5           # first month
 #: Substrings that identify each StatCan series in the "Alternative measures"
 #: dimension.  Matched as an AND of plain substrings, because the labels are
 #: long sentences that StatCan rewords.
+#: (measure name, kind). The y/y series say "year-over-year" in their name; the
+#: index series are told apart by their unit (UOM "198901=100"), not their name:
+#: until Dec 2026 their names ended ", index", then StatCan dropped that suffix and
+#: the Canadian gauges vanished from trim.json (CPI-median/CPI-trim alone).
 _STATCAN_MEASURES = {
-    "trim_yoy": ("CPI-trim", "year-over-year"),
-    "median_yoy": ("CPI-median", "year-over-year"),
+    "trim_yoy": ("CPI-trim", "yoy"),
+    "median_yoy": ("CPI-median", "yoy"),
     "trim_index": ("CPI-trim", "index"),
     "median_index": ("CPI-median", "index"),
 }
@@ -275,10 +279,12 @@ def statcan_core_history(force: bool = False) -> pd.DataFrame:
 
     measure = raw["Alternative measures"].astype(str)
     out = {}
-    for name, needles in _STATCAN_MEASURES.items():
-        hit = measure.str.contains(needles[0], case=False, regex=False)
-        for extra in needles[1:]:
-            hit &= measure.str.contains(extra, case=False, regex=False)
+    yoy = measure.str.contains("year-over-year", case=False, regex=False)
+    uom = raw["UOM"].astype(str) if "UOM" in raw.columns else pd.Series("", index=raw.index)
+    is_index = ~yoy & (uom.str.contains("=100", regex=False)
+                       | measure.str.contains("index", case=False, regex=False))
+    for name, (needle, kind) in _STATCAN_MEASURES.items():
+        hit = measure.str.contains(needle, case=False, regex=False) & (yoy if kind == "yoy" else is_index)
         block = raw[hit]
         if block.empty:
             continue
